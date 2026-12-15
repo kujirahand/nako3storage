@@ -69,6 +69,7 @@
 
 - **バッチスクリプト**: `scripts/comment_audit.php`
 - **実行コマンド**: `just comment-audit`（内部で `php scripts/comment_audit.php` を実行）
+- **管理画面からの実行**: 管理画面（`index.php?action=admin`）の「AI審査を実行」ボタンからも同じ審査を今すぐ実行できます。審査本体は共通関数 `n3s_comment_audit_run()`（`app/comment_audit_run.inc.php`）で、CLI と管理画面の両方から呼ばれます（多重起動はロックで防止）。
 - **審査仕様**:
   - `status = 'pending'` のコメントを取得し、OpenRouter API を使って誹謗中傷やスパムなどを審査します。
   - **モデル**: 既定値は `~typesafe/jev-latest`。Jev は OpenRouter Decisions API の選択結果で判定します。`comment_audit_model` に Gemma などを指定した場合は従来の Chat Completions API を使います。
@@ -79,6 +80,12 @@
   - **APIキー未設定時のフォールバック**: 設定ファイルで `openrouter_api_key` が設定されていない場合、または `comment_audit_auto_approve` が有効な場合は、AI審査をパスして `approved` に自動承認（公開）されます。
 
 AI審査でNGとなった回数をユーザーIDごとに数え、3回目からコメント投稿を拒否します。ひな形や返信も対象です。拒否時は設定済みの `admin_email` を `mailto:` リンクとして表示します。管理者ページでは最近のNGコメント、ブロック中のユーザーを確認でき、CSRFトークン付きフォームでブロック解除できます。解除するとNG回数は0に戻ります。
+
+#### 管理者ページでの手動審査 (#290)
+- 管理者ページ (`index.php?action=admin`) に、AI審査前 (`status = 'pending'`) のコメントを最大100件表示します。基本はOKとし、NGにしたいコメントだけチェックして「反映」ボタンを押すと一括反映されます (`mode=review_comments`)。
+- 反映はAI審査バッチと同じ副作用を持ちます。承認 (`approved`) は `apps.comment_count` を+1し、NGは投稿者の `comment_user_blocks.ng_count` を+1して3回以上でブロックします。`pending` の行だけを更新するため、バッチとの競合や二重反映でも加算は重複しません。
+- 公開中 (`status = 'approved'`) のコメントも最大100件表示します。「削除文に置き換え」で本文を「(すみません削除されました)」に置き換えられます (`mode=replace_comment_body`)。ステータスと `comment_count` は変えません。
+- いずれもCSRFトークン (`edit_token`) を検証し、監査ログ (`admin_review_comments` / `admin_replace_comment_body`) を残します。
 
 ### 4. API料金節約用キャッシュ
 自動審査バッチが OpenRouter API を呼び出す際、同一のコメント本文が再度投稿された場合にAPI料金を浪費しないよう、審査結果を `comment_audit_cache` にキャッシュします。
