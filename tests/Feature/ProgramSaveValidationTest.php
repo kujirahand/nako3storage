@@ -93,3 +93,20 @@ test('n3s_action_save_data_raw はNGワードが含まれる場合に例外を�
     expect(fn() => n3s_action_save_data_raw($data, 'web'))
         ->toThrow(Exception::class, '申し訳ありません。NGワード「だめ」が含まれており、保存できません。');
 });
+
+test('匿名投稿は空の編集キーでは保存できない', function () {
+    $_REQUEST['edit_token'] = n3s_getEditToken();
+    $data = ['author'=>'作者','body'=>str_repeat('あ', 40),'nakotype'=>'wnako',
+        'is_private'=>0,'user_id'=>0,'editkey'=>'  ','title'=>'匿名'];
+    expect(fn () => n3s_action_save_data_raw($data, 'web'))->toThrow(Exception::class, '編集キー');
+});
+
+test('旧匿名作品に編集キーがなければ新しいキーを指定しても上書きできない', function () {
+    $id = db_insert("INSERT INTO apps(title,user_id,editkey) VALUES (?,0,?)", ['元の作品', '']);
+    n3s_set_config('page', $id);
+    $_REQUEST['edit_token'] = n3s_getEditToken();
+    $data = ['author'=>'作者','body'=>str_repeat('あ', 40),'nakotype'=>'wnako',
+        'is_private'=>0,'user_id'=>0,'editkey'=>'new-key','title'=>'変更'];
+    expect(fn () => n3s_action_save_data_raw($data, 'web'))->toThrow(Exception::class, '編集キー');
+    expect(db_get1('SELECT title FROM apps WHERE app_id=?', [$id])['title'])->toBe('元の作品');
+});

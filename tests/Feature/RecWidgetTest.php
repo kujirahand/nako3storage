@@ -159,3 +159,25 @@ test('公開作品を複数回呼んでも日別集計として累積される�
     _rw_call($app_id);
     expect(_rw_widget_count($app_id))->toBe(3);
 });
+
+test('限定公開の実行ページは閲覧キーを壊さずに記録用URLへ渡す', function () {
+    global $n3s_config;
+    require_once N3S_TEST_ROOT . '/app/action/widget_frame.inc.php';
+    $editkey = '鍵&=+';
+    $app_id = _rw_insert_app(0, 2, $editkey);
+    $_GET = ['page' => (string)$app_id, 'editkey' => $editkey];
+    $saved_config = $n3s_config;
+    try {
+        $html = n3s_test_capture(fn () => n3s_web_widget_frame());
+    } finally {
+        $n3s_config = $saved_config;
+    }
+
+    expect(preg_match('/id="widget_record_url" hidden data-url="([^"]+)"/', $html, $matches))->toBe(1);
+    $query = parse_url(html_entity_decode($matches[1], ENT_QUOTES, 'UTF-8'), PHP_URL_QUERY);
+    parse_str($query, $_GET);
+    expect($_GET)->toBe(['action' => 'rec_widget', 'page' => (string)$app_id, 'editkey' => $editkey]);
+
+    n3s_test_capture(fn () => n3s_api_rec_widget());
+    expect(_rw_widget_count($app_id))->toBe(1);
+});

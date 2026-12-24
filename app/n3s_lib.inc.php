@@ -2634,7 +2634,7 @@ function n3s_private_access_allowed($a, $key)
     if ($owner_user_id === 0) {
         // ログインなしで投稿された作品は、editkeyの一致でのみ閲覧できる
         // (匿名投稿には「本人」の概念がないため)
-        return hash_equals($stored_key, $given_key);
+        return trim($stored_key) !== '' && hash_equals($stored_key, $given_key);
     }
     if ($owner_user_id === n3s_get_user_id()) {
         return true; // 投稿者本人は常に閲覧可能

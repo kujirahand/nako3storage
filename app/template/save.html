@@ -178,8 +178,8 @@
 
       {{ if !n3s_is_login() }}
       <label id="editkey_options" class="n3s-save-field n3s-save-key-field" for="editkey">
-        <span>編集キー (任意)</span>
-        <input id="editkey" name="editkey" type="password" value="">
+        <span>編集キー (必須)</span>
+        <input id="editkey" name="editkey" type="password" required value="">
         <small>後で編集する際に必要です。忘れないように保管してください。</small>
       </label>
       {{ else }}
@@ -379,25 +379,13 @@ function checkSubmit() {
     alert('データ形式にwnako3やcnako3,json,csvなどを指定してください。')
     return false
   }
-  const editkey = document.getElementById('editkey').value
-  localStorage['n3s_editkey'] = xx_enc(editkey, 30)
+  const keyInput = document.getElementById('editkey')
+  if (keyInput.required && !keyInput.value.trim()) {
+    alert('編集キーを入力してください。')
+    keyInput.focus()
+    return false
+  }
   return true
-}
-
-function xx_dec(val, key) {
-  val = encodeURIComponent(val)
-  var result = ''
-  for (var i = 0; i < val.length; i++) {
-    result += String.fromCharCode(val.charCodeAt(i) + key)
-  }
-  return result
-}
-function xx_enc(val, key) {
-  var result = ''
-  for (var i = 0; i < val.length; i++) {
-    result += String.fromCharCode(val.charCodeAt(i) - key)
-  }
-  return decodeURIComponent(result)
 }
 
 function show_save_options(b) {
@@ -457,6 +445,7 @@ setTimeout(() => {
 
 const is_private = document.getElementById('is_private')
 is_private.addEventListener('change', (e) => {
+  if (document.getElementById('editkey').required) return
   const val = e.target.value
   const editkey_options = document.getElementById('editkey_options')
   editkey_options.style.display = (val == '2') ? 'grid' : 'none'
