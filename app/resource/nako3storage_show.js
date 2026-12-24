@@ -132,6 +132,10 @@ function nako3_addSysVar(g) {
 
 // エディタのUI操作
 function runButtonOnClick() { // 実行ボタンを押した時
+  if (document.getElementById('previewScripts')) {
+    runPreview()
+    return
+  }
   // なでしこのバージョンチェックして必要な関数を登録する
   var va = nako_version.split(".")
   var verInt = (va[1] * 100) + (va[2] * 1)
@@ -187,7 +191,7 @@ function runButtonOnClick() { // 実行ボタンを押した時
   // 空なら実行しない
   if (code == '') {return}
   // 万が一のためにコードをlocalStorageに保存
-  localStorage['n3s_body'] = code
+  // 実行フレームは永続ストレージを持たない。下書きは編集画面で保存する。
   
   // デフォルトコードを追加する
   var div_name = '#nako3_div'
@@ -295,12 +299,12 @@ const runButton = document.getElementById("runButton")
 const clearButton = document.getElementById("clearButton")
 const runbox = document.getElementById('runbox')
 runButton.onclick = runButtonOnClick
-clearButton.onclick = nako3_clearAll
+clearButton.onclick = document.getElementById('previewScripts') ? stopPreview : nako3_clearAll
 
 // ---
 // Event for Breakpoint
 window.addEventListener('message', (e) => {
-  if (!navigator.nako3) { return }
+  if (e.source !== window || !navigator.nako3) { return }
   if (!e.data || !e.data.action) { return }
   const action = e.data.action
   if (action === 'breakpoint:on') {
@@ -322,12 +326,21 @@ window.addEventListener('message', (e) => {
     }
     syncAceBreakpoints()
   }
+  const preview = document.getElementById('previewFrame')
+  if (preview) {
+    preview.contentWindow.postMessage({ action: 'nako3storage.breakpoints', lines: navigator.nako3.__breakpoints }, '*')
+  }
   if (navigator.nako3.__global) {
     navigator.nako3.__global.__setSysVar('__DEBUGブレイクポイント一覧', navigator.nako3.__breakpoints)
   }
   changeBreakpointButtons()
 })
 function breakpointPlay() {
+  const frame = document.getElementById('previewFrame')
+  if (frame) {
+    frame.contentWindow.postMessage('Play', '*')
+    return
+  }
   if (!navigator.nako3) { return }
   const nako3 = navigator.nako3
   if (!nako3.__global) { return }
@@ -335,6 +348,11 @@ function breakpointPlay() {
   console.log('@@breakpointPlay')
 }
 function breakpointNext() {
+  const frame = document.getElementById('previewFrame')
+  if (frame) {
+    frame.contentWindow.postMessage('Next', '*')
+    return
+  }
   if (!navigator.nako3) { return }
   const nako3 = navigator.nako3
   if (!nako3.__global) { return }

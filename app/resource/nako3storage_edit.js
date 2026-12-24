@@ -38,7 +38,7 @@ function setupEditor() {
   // ブレイクポイントのための設定
   navigator.nako3.__breakpoints = []
   // setup editor
-  if (navigator.nako3.setupEditor && useAce) {
+  if (window.ace && navigator.nako3.setupEditor && useAce) {
     setupAceEditor()
   } else {
     setupTextEditor()
@@ -392,4 +392,81 @@ function changeNakoNewVersion() {
   if (saveAppData(false)) {
     location.href = `index.php?action=edit&page=${app_id}&forceNakoVer=${newNakoVersion}`;
   }
+}
+
+// 投稿コードとカスタムスクリプトは実行専用の opaque origin だけで読み込む。
+function stopPreview() {
+  const frame = qid('previewFrame')
+  if (frame) frame.remove()
+  qid('runbox').style.display = 'none'
+}
+
+function runPreview() {
+  const scripts = qid('previewScripts')
+  const frame = document.createElement('iframe')
+  if (!scripts.dataset.base || !('sandbox' in frame) || !('srcdoc' in frame)) {
+    alert('安全な実行環境を利用できません。編集と保存は可能です。')
+    return
+  }
+  const code = getValue()
+  if (!code.trim()) return
+  if (code.trim().startsWith('<!DOCTYPE html>')) {
+    alert('HTMLを実行するには一度保存してください。')
+    return
+  }
+  stopPreview()
+  localStorage['n3s_body'] = code
+  frame.id = 'previewFrame'
+  frame.title = '実行結果'
+  frame.setAttribute('sandbox', 'allow-scripts allow-modals allow-downloads allow-pointer-lock allow-top-navigation-by-user-activation')
+  frame.style.cssText = 'width:100%;border:0;height:' + Math.max(240, qid('nako3_canvas').height + 80) + 'px'
+  const base = document.createElement('base')
+  base.href = scripts.dataset.base
+  const runtime = document.createElement('script')
+  runtime.src = qid('previewRuntime').getAttribute('src')
+  runtime.defer = true
+  const data = JSON.stringify({
+    code, app_id, nako_version, baseurl, token: qid('api_token').textContent,
+    debug: qid('debugCheck').checked, lines: navigator.nako3.__breakpoints
+  }).replace(/</g, '\\u003c')
+  frame.srcdoc = `<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">
+    ${base.outerHTML}
+    <div id="runbox">${qid('previewElements').innerHTML}</div>
+    <div hidden><button id="runButton"></button><button id="clearButton"></button>
+    <input type="checkbox" id="debugCheck"><div id="api_token"></div><div id="app_id"></div></div>
+    <script>
+      const preview = ${data}
+      const {app_id, nako_version, baseurl} = preview
+      const getValue = () => preview.code
+      const editorObjects = null
+      document.getElementById('api_token').textContent = preview.token
+      document.getElementById('app_id').textContent = app_id
+      document.getElementById('debugCheck').checked = preview.debug
+      window.addEventListener('message', e => {
+        if (e.source === parent && e.data && e.data.action === 'nako3storage.breakpoints' && Array.isArray(e.data.lines)) {
+          navigator.nako3.__breakpoints = e.data.lines.filter(n => Number.isInteger(n) && n > 0)
+          if (navigator.nako3.__global) {
+            navigator.nako3.__global.__setSysVar('__DEBUGブレイクポイント一覧', navigator.nako3.__breakpoints)
+          }
+        }
+        if (e.source === parent && e.data === 'Play') breakpointPlay()
+        if (e.source === parent && e.data === 'Next') breakpointNext()
+        if (e.source === window && e.data && e.data.action === 'nako3storage.debug.line') {
+          parent.postMessage(e.data, '*')
+        }
+      })
+      document.addEventListener('DOMContentLoaded', () => {
+        if (!navigator.nako3 || typeof runButtonOnClick !== 'function') {
+          const error = document.getElementById('nako3_error')
+          error.textContent = 'なでしこを読み込めませんでした。'
+          error.style.display = 'block'
+          return
+        }
+        navigator.nako3.__breakpoints = preview.lines
+        runButtonOnClick()
+      })
+    </script>${scripts.value}${runtime.outerHTML}`
+  qid('runbox').appendChild(frame)
+  qid('runbox').style.display = 'block'
+  runCount++
 }

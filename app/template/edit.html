@@ -76,11 +76,13 @@
       <div id="edit-layout-d" class="n3s-edit-result-pane">
         <div id="runbox">
           <div class="n3s-edit-result-head">実行結果</div>
+          <div hidden id="previewElements">
           <div id="nako3_output" style="display:none"></div>
           <div id="nako3_error" style="display:none"></div>
           <div class="nako3row nako3info" id="nako3_info" style="display:none"></div>
           <canvas id="nako3_canvas" width="{{$canvas_w}}" height="{{$canvas_h}}"></canvas>
           <div id="nako3_div" class="nako3_div"></div>
+          </div>
         </div>
       </div>
       <div id="api_token" style="display:none;">{{ $api_token }}</div>
@@ -153,11 +155,8 @@
 </div>
 
 {{ $import_editor | raw }}
-{{ if $custom_head eq '' }}
-{{   $import_nako | raw }}
-{{ else }}
-{{   $custom_head | raw }}
-{{ endif }}
+{{ $import_nako | raw }}
+<textarea hidden id="previewScripts" data-base="{{ $preview_base }}">{{ $preview_scripts }}</textarea>
 
 <script>
 var setValue = function() { alert("現在ライブラリを読み込み中です。しばらくお待ちください。") }
@@ -182,6 +181,8 @@ window.addEventListener('beforeunload', function(event) {
 });
 
 window.addEventListener('message', (e) => {
+  const frame = document.getElementById('previewFrame')
+  if (!frame || e.source !== frame.contentWindow) return
   if (!e.data || !e.data.action) { return }
   if (e.data.action !== 'nako3storage.debug.line') { return }
   const line = e.data.line
@@ -198,6 +199,6 @@ window.addEventListener('message', (e) => {
 })
 </script>
 <script defer src="{{e:echo n3s_getURL('nako3storage_edit.js', 'file', ['m'=>$mtime_nako3storage_edit]);}}"></script>
-<script defer src="{{e:echo n3s_getURL('nako3storage_show.js', 'file', ['m'=>$mtime_nako3storage_show]);}}"></script>
+<script id="previewRuntime" defer src="{{e:echo n3s_getURL('nako3storage_show.js', 'file', ['m'=>$mtime_nako3storage_show]);}}"></script>
 
 {{ include parts_html_footer.html }}

@@ -156,3 +156,34 @@ test('select_items の limit は最大30件、負の offset は0として扱う'
     $r = astorage_call('select_items_as_app', $ctx, ['key' => 'k', 'offset' => '-5', 'limit' => '1', 'sort' => 'desc']);
     expect($r['values'][0]['value'])->toBe('v34');
 });
+
+test('共有領域はキーとアイテムを合算し、超過した変更と回数をロールバックする', function () {
+    global $n3s_config;
+    $saved = $n3s_config['astorage_writer_limits'];
+    try {
+        $n3s_config['astorage_writer_limits'] = ['rows'=>2, 'bytes'=>6, 'per_minute'=>3];
+        $ctx = astorage_ctx(astorage_test_app(0), 42);
+        astorage_call('set_key_as_app', $ctx, ['key'=>'k', 'value'=>'猫']);
+        astorage_call('insert_item_as_app', $ctx, ['key'=>'x', 'value'=>'y']);
+        $charge = function ($old) use ($ctx) {
+            n3s_astorage_write_app(function () use ($ctx, $old) {
+                n3s_astorage_charge($ctx, 'k', '猫猫', $old);
+            });
+        };
+        expect(fn () => $charge(null))->toThrow(DomainException::class, '容量');
+        expect(fn () => $charge(['user_id'=>42, 'value'=>'猫']))->toThrow(DomainException::class, '容量');
+        astorage_call('set_key_as_app', $ctx, ['key'=>'k', 'value'=>'a']);
+        $n3s_config['astorage_writer_limits']['per_minute'] = 1;
+        $tick = function ($now) use ($ctx) {
+            n3s_astorage_write_app(function () use ($ctx, $now) {
+                n3s_astorage_charge($ctx, 'k', 'a', ['user_id'=>42, 'value'=>'a'], $now);
+            });
+        };
+        $tick(60);
+        expect(fn () => $tick(119))->toThrow(DomainException::class, '回数');
+        $tick(120);
+        expect(astorage_call('get_key_as_app', $ctx, ['key'=>'k'])['value'])->toBe('a');
+    } finally {
+        $n3s_config['astorage_writer_limits'] = $saved;
+    }
+});

@@ -34,9 +34,11 @@ test('匿名投稿(user_id=0)は editkey が一致したときだけ閲覧でき
     expect(n3s_private_access_allowed($a, 'wrong'))->toBeFalse();     // 不一致 → 不可
     expect(n3s_private_access_allowed($a, 'mykey123'))->toBeTrue();   // 一致 → 可
 
-    // editkeyが空のまま保存された匿名投稿は、キー無しの閲覧のみ許可される(既存挙動を踏襲)
+    // 既存のキー未設定作品は管理者のみ閲覧可能
     $noKey = ['is_private' => 2, 'user_id' => 0, 'editkey' => ''];
-    expect(n3s_private_access_allowed($noKey, ''))->toBeTrue();
+    expect(n3s_private_access_allowed($noKey, ''))->toBeFalse();
+    $noKey['is_private'] = 1;
+    expect(n3s_private_access_allowed($noKey, ''))->toBeFalse();
     expect(n3s_private_access_allowed($noKey, 'anything'))->toBeFalse();
 });
 

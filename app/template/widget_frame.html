@@ -297,7 +297,7 @@
               <a href="{{ $app_root_url }}id.php?{{ $app_id }}" id="n3s_widget_close" class="n3s-widget-action n3s-widget-window-close" aria-label="作品ページに戻る" title="作品ページに戻る"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></a>
             </div>
           </div>
-          <iframe id="iframe_contents" src="{{ $iframe_url }}"></iframe>
+          <iframe sandbox="allow-scripts allow-modals allow-forms allow-downloads allow-pointer-lock allow-popups allow-top-navigation-by-user-activation" id="iframe_contents" src="{{ $iframe_url }}"></iframe>
           <div class="n3s-widget-statusbar">
             <span class="n3s-widget-statusbar-info">なでしこ v{{ $version }}</span>
             {{# ログイン状態に関わらず常に表示し、本体側の確認ページ(ログイン確認・POST+edit_token)を開く }}
@@ -391,7 +391,7 @@
   </body>
   {{ else }}
   <body>
-    <iframe id="iframe_contents" src="{{ $iframe_url }}"></iframe>
+    <iframe sandbox="allow-scripts allow-modals allow-forms allow-downloads allow-pointer-lock allow-popups allow-top-navigation-by-user-activation" id="iframe_contents" src="{{ $iframe_url }}"></iframe>
   </body>
   {{ endif }}
 </html>
