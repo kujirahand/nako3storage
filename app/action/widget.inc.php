@@ -75,9 +75,6 @@ function n3s_web_widget()
     }
     // ここまで
     // -------------------------------------------------------
-    if ($allow) {
-        $a['sandbox_params'] = 'allow-same-origin allow-modals allow-forms allow-scripts allow-pointer-lock allow-popups allow-presentation	allow-orientation-lock allow-downloads allow-top-navigation-to-custom-protocols allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation';
-    }
     n3s_template_fw('widget_frame.html', $a);
 }
 

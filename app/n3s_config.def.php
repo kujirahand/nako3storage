@@ -38,6 +38,9 @@ $n3s_config = [
     "cover_width" => 600,                 // 扉絵の幅
     "cover_height" => 240,                // 扉絵の高さ
     "cover_default_url" => "https://n3s.nadesi.com/image.php?f=721.png", // 扉絵なしの画像
+    // 共有領域の作品全体と作品内の各ユーザーの上限
+    "astorage_app_limits" => ['rows'=>10000, 'bytes'=>16777216, 'per_minute'=>600],
+    "astorage_writer_limits" => ['rows'=>2000, 'bytes'=>4194304, 'per_minute'=>120],
     "size_astorage_key_max" => 256,        // アプリ内ストレージAPIのkey最大サイズ(バイト)
     "size_astorage_value_max" => 1024 * 64, // アプリ内ストレージAPIのvalue最大サイズ(64KB)
     "astorage_token_secret" => "",          // 貯蔵庫APIトークンの署名鍵(空ならメインDBのinfoに自動生成) (#194)

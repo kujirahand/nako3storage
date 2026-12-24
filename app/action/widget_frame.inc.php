@@ -11,10 +11,17 @@ function n3s_web_widget_frame()
     // サンドボックスURLが設定済みなら、実際にそのオリジンからのリクエストであることまで
     // 検証する。未設定ならlocalhostのみ許可する (todo-security.md #4)
     n3s_require_widget_frame_origin_or_error();
+    // 直接開いた場合も作品ごとに独立した opaque origin で実行する。
+    header("Content-Security-Policy: sandbox allow-scripts allow-modals allow-forms allow-downloads allow-pointer-lock allow-popups allow-top-navigation-by-user-activation");
     $a = n3s_show_get('widget', 'web', false);
     n3s_widgetd_check_private($a, 'widget_frame');
     // run mode?
     $a['run'] = isset($_GET['run']) ? intval($_GET['run']) : 0;
+    $record_params = ['action' => 'rec_widget', 'page' => intval($a['app_id'])];
+    if (intval($a['is_private']) === 2 && isset($_GET['editkey']) && is_string($_GET['editkey'])) {
+        $record_params['editkey'] = $_GET['editkey'];
+    }
+    $a['widget_record_url'] = 'api.php?' . http_build_query($record_params);
     $a['allow'] = isset($_GET['allow']) ? intval($_GET['allow']) : 0;
     $a['mute_title'] = isset($_GET['mute_title']) ? intval($_GET['mute_title']) : 0;
     $a['mute_name'] = isset($_GET['mute_name']) ? intval($_GET['mute_name']) : 0;
@@ -49,7 +56,7 @@ function n3s_web_widget_frame()
         $mime = get_mime_easy($nakotype);
         // ヘッダを追加
         header("Cross-Origin-Opener-Policy: same-origin");
-        header("Cross-Origin-Embedder-Policy: require-corp");
+        header("Cross-Origin-Embedder-Policy: credentialless");
         header("Content-type: $mime; charset=utf-8");
         // 本体を出力
         echo $a['body'];
@@ -57,7 +64,7 @@ function n3s_web_widget_frame()
     }
     // ヘッダを追加
     header("Cross-Origin-Opener-Policy: same-origin");
-    header("Cross-Origin-Embedder-Policy: require-corp");
+    header("Cross-Origin-Embedder-Policy: credentialless");
     n3s_template_fw('widget.html', $a);
 }
 

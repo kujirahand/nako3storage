@@ -18,6 +18,8 @@ function n3s_web_api()
 // app_id と user_id は必ずトークンから取り出し、リクエストパラメータの値は信用しない。
 function n3s_api_api()
 {
+    // opaque origin の実行フレームからも署名トークンで利用可能にする。
+    header('Access-Control-Allow-Origin: *');
     $api_token = isset($_REQUEST['token']) ? $_REQUEST['token'] : '';
     $page = isset($_REQUEST['page']) ? $_REQUEST['page'] : '';
     if (!is_string($api_token) || $api_token === '') {
@@ -340,6 +342,52 @@ function n3s_api__list_key_as_app($ctx)
     n3s_astorage_list_keys($ctx, AS_APP);
 }
 
+// BEGIN IMMEDIATE で権限確認・使用量の集計から書き込みまでを直列化する。
+function n3s_astorage_write_app($write)
+{
+    $db = database_get(AS_APP);
+    $db->exec('BEGIN IMMEDIATE');
+    try {
+        $result = $write();
+        $db->exec('COMMIT');
+        return $result;
+    } catch (Throwable $e) {
+        $db->exec('ROLLBACK');
+        throw $e;
+    }
+}
+
+function n3s_astorage_charge($ctx, $key, $value, $old, $now = null)
+{
+    $owner = $old ? intval($old['user_id']) : $ctx['user_id'];
+    $delta = $old ? strlen($value) - strlen($old['value']) : strlen($key) + strlen($value);
+    $minute = intdiv($now ?? time(), 60);
+    db_exec('CREATE TABLE IF NOT EXISTS write_counts (writer INTEGER PRIMARY KEY, minute INTEGER, hits INTEGER)', [], AS_APP);
+    db_exec('DELETE FROM write_counts WHERE minute <> ?', [$minute], AS_APP);
+    foreach (['app', 'writer'] as $scope) {
+        $limits = n3s_get_config("astorage_{$scope}_limits", []);
+        $writer = $scope === 'app' ? 0 : $ctx['user_id'];
+        $count = db_get1('SELECT hits FROM write_counts WHERE writer=?', [$writer], AS_APP);
+        if (($count ? $count['hits'] : 0) >= $limits['per_minute']) {
+            throw new DomainException('書き込み回数の上限です。しばらく待ってください。');
+        }
+        db_exec('INSERT OR REPLACE INTO write_counts VALUES (?, ?, ?)', [$writer, $minute, 1 + ($count ? $count['hits'] : 0)], AS_APP);
+        if ($old && $delta <= 0) {
+            continue;
+        }
+        $rows = $bytes = 0;
+        foreach (['keys', 'items'] as $table) {
+            $sql = "SELECT count(*) AS n, sum(length(CAST(key AS BLOB))+length(CAST(value AS BLOB))) AS size FROM $table";
+            $usage = $writer ? db_get1($sql.' WHERE user_id=?', [$owner], AS_APP) : db_get1($sql, [], AS_APP);
+            $rows += intval($usage['n']);
+            $bytes += intval($usage['size']);
+        }
+        if ((!$old && $rows >= $limits['rows']) || $bytes + $delta > $limits['bytes']) {
+            throw new DomainException('共有領域の件数または容量の上限です。');
+        }
+    }
+}
+
 function n3s_api__set_key_as_app($ctx)
 {
     n3s_astorage_require_user($ctx);
@@ -347,16 +395,23 @@ function n3s_api__set_key_as_app($ctx)
     $val = n3s_astorage_req_str('value');
     n3s_astorage_check_size($key, $val);
     n3s_api_astorage_db($ctx['app_id'], $ctx['user_id']);
-    $row = db_get1("SELECT user_id FROM keys WHERE app_id=? AND key=?", [$ctx['app_id'], $key], AS_APP);
-    if ($row && !n3s_astorage_can_modify_app_row($ctx, $row['user_id'])) {
-        api_error('このキーは他のユーザーが作成したため変更できません。');
+    try {
+        n3s_astorage_write_app(function () use ($ctx, $key, $val) {
+            $row = db_get1("SELECT user_id, value FROM keys WHERE app_id=? AND key=?", [$ctx['app_id'], $key], AS_APP);
+            if ($row && !n3s_astorage_can_modify_app_row($ctx, $row['user_id'])) {
+                api_error('このキーは他のユーザーが作成したため変更できません。');
+            }
+            n3s_astorage_charge($ctx, $key, $val, $row);
+            db_exec("DELETE FROM keys WHERE app_id=? AND key=?", [$ctx['app_id'], $key], AS_APP);
+            db_exec(
+                "INSERT INTO keys (app_id, key, value, ctime, mtime, user_id) VALUES (?, ?, ?, ?, ?, ?)",
+                [$ctx['app_id'], $key, $val, time(), time(), $row ? intval($row['user_id']) : $ctx['user_id']],
+                AS_APP
+            );
+        });
+    } catch (DomainException $e) {
+        api_error($e->getMessage());
     }
-    db_exec("DELETE FROM keys WHERE app_id=? AND key=?", [$ctx['app_id'], $key], AS_APP);
-    db_exec(
-        "INSERT INTO keys (app_id, key, value, ctime, mtime, user_id) VALUES (?, ?, ?, ?, ?, ?)",
-        [$ctx['app_id'], $key, $val, time(), time(), $row ? intval($row['user_id']) : $ctx['user_id']],
-        AS_APP
-    );
     n3s_api_output(true, ['message' => "saved."]);
 }
 
@@ -399,11 +454,18 @@ function n3s_api__insert_item_as_app($ctx)
     $val = n3s_astorage_req_str('value');
     n3s_astorage_check_size($key, $val);
     n3s_api_astorage_db($ctx['app_id'], $ctx['user_id']);
-    $item_id = db_insert(
-        "INSERT INTO items (app_id, key, value, ctime, mtime, user_id) VALUES (?, ?, ?, ?, ?, ?)",
-        [$ctx['app_id'], $key, $val, time(), time(), $ctx['user_id']],
-        AS_APP
-    );
+    try {
+        $item_id = n3s_astorage_write_app(function () use ($ctx, $key, $val) {
+            n3s_astorage_charge($ctx, $key, $val, null);
+            return db_insert(
+                "INSERT INTO items (app_id, key, value, ctime, mtime, user_id) VALUES (?, ?, ?, ?, ?, ?)",
+                [$ctx['app_id'], $key, $val, time(), time(), $ctx['user_id']],
+                AS_APP
+            );
+        });
+    } catch (DomainException $e) {
+        api_error($e->getMessage());
+    }
     n3s_api_output(true, ['item_id' => $item_id]);
 }
 
@@ -416,7 +478,7 @@ function n3s_api__select_items_as_app($ctx)
 // app DB のアイテムを取得し、変更権限が無ければエラーにする
 function n3s_astorage_app_item_for_modify($ctx, $key, $item_id)
 {
-    $row = db_get1("SELECT user_id FROM items WHERE app_id=? AND key=? AND item_id=?", [$ctx['app_id'], $key, $item_id], AS_APP);
+    $row = db_get1("SELECT user_id, value FROM items WHERE app_id=? AND key=? AND item_id=?", [$ctx['app_id'], $key, $item_id], AS_APP);
     if (!$row) {
         api_error('item not found');
     }
@@ -445,8 +507,15 @@ function n3s_api__update_item_as_app($ctx)
     n3s_astorage_check_size($key, $value);
     $item_id = n3s_astorage_req_item_id();
     n3s_api_astorage_db($ctx['app_id'], $ctx['user_id']);
-    n3s_astorage_app_item_for_modify($ctx, $key, $item_id);
-    db_exec("UPDATE items SET value=?, mtime=? WHERE app_id=? AND key=? AND item_id=?", [$value, time(), $ctx['app_id'], $key, $item_id], AS_APP);
+    try {
+        n3s_astorage_write_app(function () use ($ctx, $key, $value, $item_id) {
+            $row = n3s_astorage_app_item_for_modify($ctx, $key, $item_id);
+            n3s_astorage_charge($ctx, $key, $value, $row);
+            db_exec("UPDATE items SET value=?, mtime=? WHERE app_id=? AND key=? AND item_id=?", [$value, time(), $ctx['app_id'], $key, $item_id], AS_APP);
+        });
+    } catch (DomainException $e) {
+        api_error($e->getMessage());
+    }
     n3s_api_output(true, ["message" => "updated."]);
 }
 

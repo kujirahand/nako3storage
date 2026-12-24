@@ -395,6 +395,9 @@ function n3s_action_save_data_raw($data, $agent)
         $a['nakotype'] = 'wnako';
     }
 
+    if (!is_string($a['editkey']) || (!$a['user_id'] && trim($a['editkey']) === '')) {
+        throw new Exception('匿名投稿には編集キーが必要です。');
+    }
     // 上書き保存か？
     if ($app_id > 0) {
         // check editkey
@@ -413,7 +416,7 @@ function n3s_action_save_data_raw($data, $agent)
             } else {
                 // user_id = 0、つまりログインしていないユーザー
                 // 認証キーの比較には定数時間比較を使う
-                if (!hash_equals((string) $b['editkey'], (string) $a['editkey'])) {
+                if (trim((string)$b['editkey']) === '' || !hash_equals((string)$b['editkey'], $a['editkey'])) {
                     throw new Exception('編集キーが間違っています。');
                 }
             }
