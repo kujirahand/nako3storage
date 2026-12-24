@@ -170,6 +170,10 @@ base64url(JSON {"a": app_id, "u": user_id, "e": 有効期限(UNIX時刻), "t": l
 | `size_astorage_key_max` | 256 バイト |
 | `size_astorage_value_max` | 64KB |
 
+### ユーザー領域の上限
+
+`astorage_user_limits`(ユーザー全体の件数・容量・1分あたりの書き込み回数)と `astorage_user_app_limits`(1作品あたりの件数・容量)で制限します。上限に達しても、読み取り・削除・小さくする更新はできます(更新は回数制限の対象)。
+
 ### 共有領域の上限
 
 | 設定 | 件数 `rows` | 容量 `bytes` | 毎分の書き込み `per_minute` |

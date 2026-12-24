@@ -258,8 +258,12 @@ function n3s_api__set_key_as_user($ctx)
     $val = n3s_astorage_req_str('value');
     n3s_astorage_check_size($key, $val);
     n3s_api_astorage_db($ctx['app_id'], $ctx['user_id']);
-    db_exec("DELETE FROM keys WHERE app_id=? AND key=?", [$ctx['app_id'], $key], AS_USER);
-    db_exec("INSERT INTO keys (app_id, key, value, ctime, mtime) VALUES (?, ?, ?, ?, ?)", [$ctx['app_id'], $key, $val, time(), time()], AS_USER);
+    n3s_astorage_write_user(function () use ($ctx, $key, $val) {
+        $old = db_get1("SELECT value FROM keys WHERE app_id=? AND key=?", [$ctx['app_id'], $key], AS_USER);
+        n3s_astorage_charge_user($ctx, $key, $val, $old);
+        db_exec("DELETE FROM keys WHERE app_id=? AND key=?", [$ctx['app_id'], $key], AS_USER);
+        db_exec("INSERT INTO keys (app_id, key, value, ctime, mtime) VALUES (?, ?, ?, ?, ?)", [$ctx['app_id'], $key, $val, time(), time()], AS_USER);
+    });
     n3s_api_output(true, ['message' => "saved."]);
 }
 
@@ -294,11 +298,14 @@ function n3s_api__insert_item_as_user($ctx)
     $val = n3s_astorage_req_str('value');
     n3s_astorage_check_size($key, $val);
     n3s_api_astorage_db($ctx['app_id'], $ctx['user_id']);
-    $item_id = db_insert(
-        "INSERT INTO items (app_id, key, value, ctime, mtime) VALUES (?, ?, ?, ?, ?)",
-        [$ctx['app_id'], $key, $val, time(), time()],
-        AS_USER
-    );
+    $item_id = n3s_astorage_write_user(function () use ($ctx, $key, $val) {
+        n3s_astorage_charge_user($ctx, $key, $val, null);
+        return db_insert(
+            "INSERT INTO items (app_id, key, value, ctime, mtime) VALUES (?, ?, ?, ?, ?)",
+            [$ctx['app_id'], $key, $val, time(), time()],
+            AS_USER
+        );
+    });
     n3s_api_output(true, ['item_id' => $item_id]);
 }
 
@@ -327,7 +334,14 @@ function n3s_api__update_item_as_user($ctx)
     n3s_astorage_check_size($key, $value);
     $item_id = n3s_astorage_req_item_id();
     n3s_api_astorage_db($ctx['app_id'], $ctx['user_id']);
-    db_exec("UPDATE items SET value=?, mtime=? WHERE app_id=? AND key=? AND item_id=?", [$value, time(), $ctx['app_id'], $key, $item_id], AS_USER);
+    n3s_astorage_write_user(function () use ($ctx, $key, $value, $item_id) {
+        $old = db_get1("SELECT value FROM items WHERE app_id=? AND key=? AND item_id=?", [$ctx['app_id'], $key, $item_id], AS_USER);
+        if (!$old) {
+            return; // 従来通り、対象がなければ何もしない
+        }
+        n3s_astorage_charge_user($ctx, $key, $value, $old);
+        db_exec("UPDATE items SET value=?, mtime=? WHERE app_id=? AND key=? AND item_id=?", [$value, time(), $ctx['app_id'], $key, $item_id], AS_USER);
+    });
     n3s_api_output(true, ["message" => "updated."]);
 }
 
@@ -343,9 +357,9 @@ function n3s_api__list_key_as_app($ctx)
 }
 
 // BEGIN IMMEDIATE で権限確認・使用量の集計から書き込みまでを直列化する。
-function n3s_astorage_write_app($write)
+function n3s_astorage_write_app($write, $dbname = AS_APP)
 {
-    $db = database_get(AS_APP);
+    $db = database_get($dbname);
     $db->exec('BEGIN IMMEDIATE');
     try {
         $result = $write();
@@ -385,6 +399,47 @@ function n3s_astorage_charge($ctx, $key, $value, $old, $now = null)
         if ((!$old && $rows >= $limits['rows']) || $bytes + $delta > $limits['bytes']) {
             throw new DomainException('共有領域の件数または容量の上限です。');
         }
+    }
+}
+
+// ユーザー領域の書き込み回数・件数・容量の上限を確認する (書き込みと同じトランザクション内で呼ぶ)
+function n3s_astorage_charge_user($ctx, $key, $value, $old, $now = null)
+{
+    $limits = n3s_get_config('astorage_user_limits', []);
+    $minute = intdiv($now ?? time(), 60);
+    db_exec('CREATE TABLE IF NOT EXISTS write_counts (writer INTEGER PRIMARY KEY, minute INTEGER, hits INTEGER)', [], AS_USER);
+    db_exec('DELETE FROM write_counts WHERE minute <> ?', [$minute], AS_USER);
+    $count = db_get1('SELECT hits FROM write_counts WHERE writer=0', [], AS_USER);
+    $hits = $count ? intval($count['hits']) : 0;
+    if ($hits >= $limits['per_minute']) {
+        throw new DomainException('書き込み回数の上限です。しばらく待ってください。');
+    }
+    db_exec('INSERT OR REPLACE INTO write_counts VALUES (0, ?, ?)', [$minute, $hits + 1], AS_USER);
+    $delta = $old ? strlen($value) - strlen((string) $old['value']) : strlen($key) + strlen($value);
+    if ($old && $delta <= 0) {
+        return;
+    }
+    foreach ([[$limits, '', []], [n3s_get_config('astorage_user_app_limits', []), ' WHERE app_id=?', [$ctx['app_id']]]] as $scope) {
+        list($max, $where, $params) = $scope;
+        $rows = $bytes = 0;
+        foreach (['keys', 'items'] as $table) {
+            $usage = db_get1("SELECT count(*) AS n, sum(length(CAST(key AS BLOB))+length(CAST(value AS BLOB))) AS size FROM $table" . $where, $params, AS_USER);
+            $rows += intval($usage['n']);
+            $bytes += intval($usage['size']);
+        }
+        if ((!$old && $rows >= $max['rows']) || $bytes + $delta > $max['bytes']) {
+            throw new DomainException('ユーザー領域の件数または容量の上限です。');
+        }
+    }
+}
+
+// ユーザー領域への書き込みを上限確認つきで行う。上限に達したらJSONエラーを返す。
+function n3s_astorage_write_user($write)
+{
+    try {
+        return n3s_astorage_write_app($write, AS_USER);
+    } catch (DomainException $e) {
+        api_error($e->getMessage());
     }
 }
 

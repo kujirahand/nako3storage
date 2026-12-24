@@ -682,27 +682,37 @@ function n3s_configure_session_cookie()
     }
 }
 
-// GETパラメータで上書きしてよい、既定設定と同名のキー
+// GETから $n3s_config へ取り込んでよいキー (許可リスト)
 function n3s_request_overridable_config_keys()
 {
-    return ['page', 'action', 'search_word'];
+    return ['page', 'action', 'status', 'search_word'];
 }
 
 // $_GET を $n3s_config へ取り込んだ結果を返す(副作用なしの純粋関数)。
-// 以前は全GETキーを無条件にコピーしていたため、?astorage_token_secret=... で署名鍵を
-// 差し替えて任意のトークンを偽造したり、?sandbox_url= / ?agent= / ?dir_action= などの
-// 設定を書き換えたりできた (#194)。既定設定(n3s_config.def.php)・n3s_config.ini.php・
-// 入口ファイルで定義済みのキーは、n3s_request_overridable_config_keys() を除き上書きさせない。
+// $n3s_config はテンプレートへ extract() されるため、任意のキーを取り込むと設定の
+// 差し替え (#194) だけでなく、XSSやテンプレートエンジンの内部変数の上書きによる
+// 任意ファイルの include につながる。必ず許可リストのキーだけを取り込むこと。
+// その他のGET値が必要なアクションは $_GET を直接読み、検証してから使う。
 function n3s_config_merge_get($config, $get)
 {
-    $overridable = n3s_request_overridable_config_keys();
-    foreach ($get as $k => $v) {
-        if (array_key_exists($k, $config) && !in_array($k, $overridable, true)) {
-            continue;
+    foreach (n3s_request_overridable_config_keys() as $k) {
+        if (isset($get[$k]) && is_scalar($get[$k])) {
+            $config[$k] = (string) $get[$k];
         }
-        $config[$k] = $v;
     }
     return $config;
+}
+
+// テンプレートエンジンが extract() と同じスコープで使う内部変数か。
+// 上書きされると任意ファイルの include やコード実行になるため、テンプレートへ渡さない。
+function n3s_template_reserved_key($key)
+{
+    $key = (string) $key;
+    return $key === '' || $key[0] === '_' || in_array($key, [
+        'GLOBALS', 'this', 'tpl_filename', 'tpl_params', 'file_template', 'file_cache',
+        'mtime_tpl', 'mtime_cache', 'templateVersion', 'fw_contents',
+        'DIR_TEMPLATE', 'DIR_TEMPLATE_CACHE', 'FW_TEMPLATE_PARAMS',
+    ], true);
 }
 
 // n3s_parseURI() が GET から $n3s_config に取り込んだキーの一覧を記録・取得する。
@@ -729,14 +739,17 @@ function n3s_template_params($config, $params, $request_keys)
             $p[$k] = $params[$k];
         }
     }
+    foreach (array_keys($p) as $k) {
+        if (n3s_template_reserved_key($k)) {
+            unset($p[$k]);
+        }
+    }
     return $p;
 }
 
 function n3s_parseURI()
 {
     global $n3s_config;
-    $uri = empty($_SERVER['REQUEST_URI']) ? './' :  $_SERVER['REQUEST_URI'];
-    $script_path = explode('?', $uri)[0];
     $n3s_config['page'] = 'all';
     $n3s_config['action'] = 'list';
     $n3s_config = n3s_config_merge_get($n3s_config, $_GET);
@@ -745,12 +758,16 @@ function n3s_parseURI()
         $n3s_config['action'] = $n3s_config['status'];
     }
     // set baseurl
-    $script = basename($_SERVER['SCRIPT_NAME']);
-    $script_dir = preg_replace("#/{$script}$#", "", $script_path);
+    // REQUEST_URI は /index.php/任意の文字列 のように利用者が操作できるため使わない。
+    $script_name = isset($_SERVER['SCRIPT_NAME']) ? $_SERVER['SCRIPT_NAME'] : '';
+    $script_dir = (substr($script_name, 0, 1) === '/') ? rtrim(dirname($script_name), '/\\') : '';
+    $script_dir = preg_replace('#[^a-zA-Z0-9/_.~%\-]#', '', $script_dir);
+    $host = empty($_SERVER['HTTP_HOST']) ? 'localhost' : $_SERVER['HTTP_HOST'];
+    $host = preg_replace('#[^a-zA-Z0-9_.:\-\[\]]#', '', $host);
     $n3s_config['baseurl'] = sprintf(
         "%s://%s%s",
         (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http',
-        empty($_SERVER['HTTP_HOST']) ? 'localhost' : $_SERVER['HTTP_HOST'],
+        $host,
         $script_dir
     );
     // dynamically determine app_root_url if it is default or empty, and sandbox_url is not set (same-origin)
@@ -2643,7 +2660,8 @@ function n3s_private_access_allowed($a, $key)
         return false; // 非公開は本人・管理者のみ閲覧可能(editkeyでの迂回は不可)
     }
     // is_private === 2 (限定公開): editkeyが一致すれば第三者も閲覧できる
-    return hash_equals($stored_key, $given_key);
+    // キー未設定の作品は、空文字同士が一致して誰でも閲覧できてしまうため拒否する
+    return trim($stored_key) !== '' && hash_equals($stored_key, $given_key);
 }
 
 // n3s_private_access_allowed() が false のときの共通の拒否処理。
@@ -2666,7 +2684,8 @@ function n3s_deny_private_access($a, $agent, $action)
     n3s_template_fw('show_input_editkey.html', [
         'app_id' => isset($a['app_id']) ? $a['app_id'] : 0,
         'author' => isset($a['author']) ? $a['author'] : '',
-        'run' => empty($_GET['run']) ? 0 : $_GET['run'],
+        'run' => empty($_GET['run']) ? 0 : intval($_GET['run']),
+        'allow' => empty($_GET['allow']) ? 0 : intval($_GET['allow']),
         'back' => $action,
     ]);
     exit;

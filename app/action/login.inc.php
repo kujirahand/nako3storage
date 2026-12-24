@@ -220,7 +220,6 @@ function n3s_web_login_setpw_sendmail($user_id, $email, $action)
     // N3S_SETPW_MAX_TRIES の制限を回避できてしまっていた。失敗カウンタは
     // N3S_SETPW_WINDOW_SEC の時間経過により自然に失効する。
     // メールの送信
-    $host = $_SERVER['HTTP_HOST'];
     // $passtoken_enc = urlencode($passtoken);
     // $http = empty($_SERVER['REQUEST_SCHEME']) ? 'http' : $_SERVER['REQUEST_SCHEME'];
     // $script_name = $_SERVER['SCRIPT_NAME'];
@@ -236,7 +235,8 @@ function n3s_web_login_setpw_sendmail($user_id, $email, $action)
     $body .= "ご迷惑をおかけして申し訳ありません。\r\n";
     $body .= "\r\n";
     @mb_send_mail($sendto, $subject, $body);
-    if (explode(':', $host . ':')[0] === 'localhost') {
+    // Host ヘッダは送信者が偽装できるため、明示的な開発用設定でのみ表示する
+    if (n3s_get_config('debug_show_mail', false) === true) {
         echo "<pre>" . $body . "</pre>";
     }
     return true;
