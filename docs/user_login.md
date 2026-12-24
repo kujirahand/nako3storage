@@ -73,7 +73,7 @@ Googleアカウントを使ったログイン（[Issue #227](https://github.com/
 
 - `passtoken1`（3桁）+ `-` + `passtoken2`（4桁）の形式の認証番号を `n3s_randomIntStr()` で生成し、`users.pass_token` と `mtime` を更新。
 - `mb_send_mail()` でメール送信（`@` でエラー抑制）。
-- `$_SERVER['HTTP_HOST']` が `localhost` の場合はメール本文をそのまま画面に出力する（ローカル開発用のフォールバック。本番ホストでは表示されない）。
+- `n3s_config.ini.php` で `debug_show_mail` を `true` にした場合だけ、メール本文を画面にも出力する（ローカル開発専用。`Host` ヘッダは偽装できるため判定に使わない。本番では有効にしないこと）。
 
 ### 4.3 パスワード設定 (`page=setpw` → `n3s_web_login_setpw()`)
 

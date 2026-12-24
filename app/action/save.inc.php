@@ -304,7 +304,7 @@ function n3s_action_save_data($data, $agent = 'web')
         }
         n3s_jump($app_id, 'show');
     } catch (Exception $e) {
-        $app_id = n3s_get_config('page', 0);
+        $app_id = intval(n3s_get_config('page', 0));
         $url = "index.php?action=edit&page=$app_id#recover_btn";
         n3s_error(
             "保存に失敗",
@@ -345,7 +345,7 @@ function n3s_action_save_data_raw($data, $agent)
     global $n3s_config;
 
     $is_admin = n3s_is_admin();
-    $app_id = n3s_get_config('page', 0);
+    $app_id = intval(n3s_get_config('page', 0));
     $a = $data;
     $b = array();
     $a['app_id'] = $app_id;
@@ -397,6 +397,9 @@ function n3s_action_save_data_raw($data, $agent)
 
     if (!is_string($a['editkey']) || (!$a['user_id'] && trim($a['editkey']) === '')) {
         throw new Exception('匿名投稿には編集キーが必要です。');
+    }
+    if (intval($a['is_private']) === 2 && trim($a['editkey']) === '') {
+        throw new Exception('限定公開にするには限定公開キーが必要です。');
     }
     // 上書き保存か？
     if ($app_id > 0) {
@@ -473,6 +476,7 @@ function n3s_action_save_delete($params)
     // トークンのチェック
     if (!n3s_checkEditToken()) {
         n3s_error('トークンが無効', '再度実行してください。');
+        return;
     }
     $app_id = intval(empty($_GET['page']) ? 0 : $_GET['page']);
     if ($app_id <= 0) {

@@ -56,7 +56,9 @@ $file = str_replace('..', '', $file);
 $file = str_replace(':', '', $file);
 $file = str_replace('%20', '', $file); // スペースなら削除
 // 意図しない文字列が入っている場合はエラーを返す
-if (!preg_match('#^[a-zA-Z0-9\-\_\.\/\%]+$#', $file) || $file === "" || $file === FALSE) {
+// (除去の結果「..」が新たにできる場合や、%2e などのエンコード表記も拒否する)
+if (strpos($file, '..') !== false || stripos($file, '%2e') !== false || stripos($file, '%2f') !== false || stripos($file, '%25') !== false ||
+    !preg_match('#^[a-zA-Z0-9\-\_\.\/\%]+$#', $file) || $file === "" || $file === FALSE) {
   header("HTTP/1.0 404 Not Found");
   $file_html = htmlspecialchars($file);
   echo "404 file not found, invalid file name : $file_html";

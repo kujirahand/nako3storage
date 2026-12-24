@@ -120,7 +120,7 @@
     <!-- script for nako3storage-->
     <script type="text/javascript">
       // nako3storage info
-      const baseurl = "{{ $baseurl | safe }}";
+      const baseurl = {{e: echo json_encode((string) $baseurl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); }};
       // nako3 program info
       const app_id = {{ $app_id }};
       const nako_version = "{{ $version }}" + ".0.0.0"

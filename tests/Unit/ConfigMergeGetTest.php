@@ -28,7 +28,7 @@ test('既定設定で定義済みのセキュリティ関連キーはGETで上�
     expect(n3s_config_merge_get($config, $get))->toBe($config);
 });
 
-test('page / action / search_word と、既定設定に無いキーはGETから取り込む', function () {
+test('page / action / search_word だけをGETから取り込み、それ以外のキーや配列は無視する', function () {
     $config = ['page' => 'all', 'action' => 'list', 'search_word' => '', 'sandbox_url' => ''];
     $get = ['page' => '12', 'action' => 'show', 'search_word' => 'ゲーム', 'mode' => 'edit', 'user_id' => '3'];
 
@@ -36,8 +36,9 @@ test('page / action / search_word と、既定設定に無いキーはGETから�
     expect($r['page'])->toBe('12')
         ->and($r['action'])->toBe('show')
         ->and($r['search_word'])->toBe('ゲーム')
-        ->and($r['mode'])->toBe('edit')
-        ->and($r['user_id'])->toBe('3')
+        ->and($r)->not->toHaveKey('mode')
+        ->and($r)->not->toHaveKey('user_id')
+        ->and(n3s_config_merge_get($config, ['page' => ['x']])['page'])->toBe('all')
         ->and($r['sandbox_url'])->toBe('');
 });
 

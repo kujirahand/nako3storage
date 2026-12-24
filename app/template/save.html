@@ -184,7 +184,7 @@
       </label>
       {{ else }}
       <label id="editkey_options" class="n3s-save-field n3s-save-key-field" for="editkey" style="display:none;">
-        <span>限定公開キー (任意)</span>
+        <span>限定公開キー (限定公開では必須)</span>
         <input id="editkey" name="editkey" type="text" value="{{$editkey}}" placeholder="限定公開キー">
         <small>限定公開の作品を共有するときに使います。</small>
       </label>
@@ -380,7 +380,8 @@ function checkSubmit() {
     return false
   }
   const keyInput = document.getElementById('editkey')
-  if (keyInput.required && !keyInput.value.trim()) {
+  const isLimited = document.getElementById('is_private').value == '2'
+  if ((keyInput.required || isLimited) && !keyInput.value.trim()) {
     alert('編集キーを入力してください。')
     keyInput.focus()
     return false
