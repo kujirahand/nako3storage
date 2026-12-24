@@ -276,13 +276,15 @@ function n3s_mypage_mode_del_account($user_id)
     $files_full = [];
     foreach ($files as $file) {
         $image_id = $file['image_id'];
-        $imageDir = n3s_getImageDir($image_id);
         $filename = $file['filename'];
-        $fullpath = "$imageDir/$filename";
+        // 自分専用素材の実ファイル名には token が含まれる
+        $file_token = isset($file['token']) ? (string) $file['token'] : '';
+        $fullpath = n3s_getImageFile($image_id, pathinfo($filename, PATHINFO_EXTENSION), false, $file_token);
         $title = htmlspecialchars($file['title'], ENT_QUOTES);
         $files_full[] = [
             "image_id" => $image_id,
             "filename" => $fullpath,
+            "thumbnail" => n3s_getImageThumbnailFile($image_id, 32, false, $file_token),
         ];
         $url = n3s_getURL($user_id, 'upload', ['mode' => 'show', 'image_id' => $image_id]);
         $files_html .= "<li><a href='$url'>$title - $filename</li>\n";
@@ -337,8 +339,11 @@ function n3s_mypage_mode_del_account($user_id)
             if (file_exists($filename)) {
                 @unlink($filename);
             }
+            if (file_exists($file['thumbnail'])) {
+                @unlink($file['thumbnail']);
+            }
             $title = '(ユーザー退会のため削除されました)';
-            db_exec('UPDATE images SET title=?, filename="53.png" WHERE image_id=?', [$title, $image_id]);
+            db_exec('UPDATE images SET title=?, filename="53.png", token="" WHERE image_id=?', [$title, $image_id]);
             n3s_log("- 素材($image_id) $filename を削除", '退会');
         }
         // 作品情報の削除

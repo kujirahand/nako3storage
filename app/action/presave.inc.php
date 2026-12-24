@@ -8,7 +8,15 @@ function n3s_web_presave()
 {
     $a = array();
     if (isset($_POST['body'])) {
-        $a = $_POST;
+        // POSTの全キーをテンプレートへ渡さず、フォームの項目だけを受け取る
+        $cols = ['body', 'title', 'author', 'email', 'url', 'memo', 'canvas_w', 'canvas_h',
+            'version', 'nakotype', 'tag', 'show_list', 'copyright', 'is_private', 'ref_id',
+            'custom_head', 'app_name', 'editkey', 'agree'];
+        foreach ($cols as $key) {
+            if (isset($_POST[$key]) && is_string($_POST[$key])) {
+                $a[$key] = $_POST[$key];
+            }
+        }
     }
     n3s_action_save_check_param($a);
 

@@ -230,7 +230,7 @@
   var setValue = function() { alert('現在ライブラリを読み込み中です。しばらくお待ちください。') }
   var getValue = function() { alert('現在ライブラリを読み込み中です。しばらくお待ちください。'); return '' }
   var editorObjects = null
-  const baseurl = "{{ $baseurl | safe }}"
+  const baseurl = {{e: echo json_encode((string) $baseurl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); }}
   window.app_id = {{ $app_id }};
   const nako_version = "{{ $version }}" + '.0.0.0'
   const runbox_c = document.getElementById('runbox')

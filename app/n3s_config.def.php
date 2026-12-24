@@ -12,9 +12,12 @@ $url_root = empty($_SERVER['REQUEST_URI']) ? './' : dirname($_SERVER['REQUEST_UR
 $n3s_config = [
     "page_title" => N3S_APP_TITLE,
     "top_message" => "",
+    "news_at_login" => "", // ログイン画面に表示するお知らせ(HTML)
     "admin_users" => [1],
     "user_default_image_url" => "https://n3s.nadesi.com/image.php?f=726.png",
     "admin_email" => "", // 管理者のメルアドを書いてください
+    // trueにすると認証番号メールの本文を画面にも表示する。ローカル開発専用。本番では絶対に有効にしないこと
+    "debug_show_mail" => false,
     "mail_from" => "", // メールの送信元情報の指定
     "admin_contact_link" => "(Please set admin_contact_link in config file.)",
     "dir_data" => "{$root}/data",
@@ -41,6 +44,9 @@ $n3s_config = [
     // 共有領域の作品全体と作品内の各ユーザーの上限
     "astorage_app_limits" => ['rows'=>10000, 'bytes'=>16777216, 'per_minute'=>600],
     "astorage_writer_limits" => ['rows'=>2000, 'bytes'=>4194304, 'per_minute'=>120],
+    // ユーザー領域の、ユーザー全体と1作品あたりの上限
+    "astorage_user_limits" => ['rows'=>20000, 'bytes'=>33554432, 'per_minute'=>300],
+    "astorage_user_app_limits" => ['rows'=>5000, 'bytes'=>8388608],
     "size_astorage_key_max" => 256,        // アプリ内ストレージAPIのkey最大サイズ(バイト)
     "size_astorage_value_max" => 1024 * 64, // アプリ内ストレージAPIのvalue最大サイズ(64KB)
     "astorage_token_secret" => "",          // 貯蔵庫APIトークンの署名鍵(空ならメインDBのinfoに自動生成) (#194)

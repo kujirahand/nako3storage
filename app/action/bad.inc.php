@@ -83,8 +83,7 @@ function echo_bad()
             echo $r['bad'];
         }
     } catch (Exception $e) {
-        echo "<pre>";
-        print_r($e);
+        error_log('n3s_bad error: ' . $e->getMessage());
         echo "0";
     }
 }

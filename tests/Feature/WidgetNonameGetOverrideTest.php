@@ -1,7 +1,7 @@
 <?php
 // tests/Feature/WidgetNonameGetOverrideTest.php
-// レビュー指摘(PR #255): n3s_parseURI() は $_GET の全キーを無条件に $n3s_config へ
-// コピーし、n3s_template_fw() は $n3s_config + $params ($n3s_config優先) でマージするため、
+// レビュー指摘(PR #255): 以前の n3s_parseURI() は $_GET の全キーを無条件に $n3s_config へ
+// コピーし (現在は許可リストのキーのみ)、n3s_template_fw() は $n3s_config + $params ($n3s_config優先) でマージするため、
 // widget.inc.php / widget_frame.inc.php が計算した $a['w_noname'] と同名の
 // ?w_noname=... というGETパラメータが飛んでくると、テンプレートに渡る値がGET側で
 // 上書きされてしまい、w_noname タグ付き作品のタイトル・作者の秘匿が破られる。
@@ -15,22 +15,21 @@ require_once N3S_TEST_ROOT . '/app/action/widget_frame.inc.php';
 
 beforeEach(function () {
     n3s_test_setup();
+    unset($GLOBALS['n3s_config']['w_noname']);
     $_SERVER['SCRIPT_NAME'] = '/index.php';
 });
 
-test('n3s_parseURI() は ?w_noname=... をそのまま $n3s_config にコピーする(再現)', function () {
+test('n3s_parseURI() は ?w_noname=... を $n3s_config に取り込まない', function () {
     $_GET['w_noname'] = '0';
     n3s_parseURI();
 
-    // 対策前の状態を再現: GET由来の値がそのまま $n3s_config に乗る
-    expect($GLOBALS['n3s_config']['w_noname'])->toBe('0');
+    expect($GLOBALS['n3s_config'])->not->toHaveKey('w_noname');
 });
 
 test('n3s_widget_force_config() で上書きした後は、GET由来の値より計算済みの値が優先される', function () {
     // 攻撃者が w_noname タグ付き作品を ?w_noname=0 付きで開こうとするケース
     $_GET['w_noname'] = '0';
     n3s_parseURI();
-    expect($GLOBALS['n3s_config']['w_noname'])->toBe('0'); // まだGET由来のまま
 
     // widget.inc.php / widget_frame.inc.php が計算した「本当は秘匿すべき」値(true)で強制上書き
     n3s_widget_force_config('w_noname', true);

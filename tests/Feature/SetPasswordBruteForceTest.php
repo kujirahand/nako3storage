@@ -11,7 +11,10 @@ require_once N3S_TEST_ROOT . '/app/action/login.inc.php';
 // 認証番号メールを送って "XXX-XXXX" を取り出す (db_insert は文字列IDを返すため型は緩める)
 function n3s_test_issue_pass_token($user_id, $email): string
 {
+    // 認証番号の画面表示は開発用設定でのみ有効
+    n3s_set_config('debug_show_mail', true);
     $out = n3s_test_capture(fn () => n3s_web_login_setpw_sendmail($user_id, $email, 'forgot'));
+    n3s_set_config('debug_show_mail', false);
     preg_match('/(\d{3}-\d{4})/', $out, $m);
     return $m[1];
 }
