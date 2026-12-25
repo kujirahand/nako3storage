@@ -5,6 +5,12 @@ data/*.conf
 data/*
 data_astorage/*
 n3s_config.ini.php
+# 設定のコピー・ログ・バックアップを誤って公開しないため
+n3s_config.ini*
+*.bak
+*.log
+*.sqlite
+*.sqlite3
 app/composer.lock
 app/vendor/*
 /vendor/*

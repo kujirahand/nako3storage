@@ -1,4 +1,9 @@
 <?php
+// CLIからの実行専用 (Web経由で有料APIを呼び出せないようにする)
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('Forbidden: command line only.');
+}
 // #263: 手動実行するコメント審査モデルの実 API テスト。
 // 本番 DB、コメントキャッシュ、セッションには接続しない。
 require_once __DIR__ . '/../app/comment_audit_openrouter.inc.php';

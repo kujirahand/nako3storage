@@ -16,8 +16,9 @@ $PHP $SCR_PATH/scripts/cdn_download_count.php
 # update nadesiko3hub (毎朝2時台のみ実行)
 if [ "$(date +%H)" = "02" ]; then
     $PHP $SCR_PATH/scripts/nadesiko3hub_sync.php
-    git add .
-    git commit -a -m "backup $(date +'%Y-%m-%d')"
+    # 公開リポジトリへ設定のコピーやログが混ざらないよう、nadesiko3hub だけをコミットする。
+    # 「git add .」や「git commit -a」に戻さないこと。
+    git commit -m "backup $(date +'%Y-%m-%d')" -- nadesiko3hub
     git push
 fi
 
