@@ -120,10 +120,8 @@ function useCache($ver, $url, $file, $ext = '') {
   $save_dir = $cache_dir."/{$ver}";
   $cache_file = $save_dir."/{$file}";
   $cache_url_file = "$cache_url/{$ver}/{$file}";
-  if ($can_cache && ! file_exists($save_dir)) {
-    @mkdir($save_dir, 0777, TRUE);
-  }
-  if (! is_dir($save_dir) || ! is_writable($save_dir)) {
+  // 保存先は取得に成功してから作る (存在しないバージョンの指定で空フォルダを作らせない)
+  if (file_exists($save_dir) && (! is_dir($save_dir) || ! is_writable($save_dir))) {
     $can_cache = FALSE;
   }
   
@@ -141,8 +139,11 @@ function useCache($ver, $url, $file, $ext = '') {
       exit;
     }
     // 取得したファイルを保存
-    if ($can_cache) {
-      @file_put_contents($cache_file, $body);
+    if ($can_cache && ! is_dir($save_dir)) {
+      @mkdir($save_dir, 0777, TRUE);
+    }
+    if ($can_cache && @file_put_contents($cache_file, $body) === FALSE) {
+      $can_cache = FALSE;
     }
   } else {
     // キャッシュからファイルを取得

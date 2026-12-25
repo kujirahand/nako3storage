@@ -73,6 +73,8 @@ AIエージェントがこのリポジトリで作業する時は、まずこの
 - `cache-cdn/`: `cdn.php` が取得した CDN ファイルのキャッシュ。
 - `nadesiko3hub/`: 公開作品をファイル出力する連携先サブモジュール。
 - `scripts/`: セットアップ補助スクリプト。
+- `batch_every_hour.sh`: 毎時バッチ。2時台に `nadesiko3hub` の参照だけをコミットして公開リポジトリへ push する。設定のコピーやログが公開されるため、`git add .` や `git commit -a` を使わないこと。
+- `tests/`・`tests-openrouter/`: テスト。Web から実行できないよう `.htaccess` で拒否し、有料 API を呼ぶスクリプトには CLI ガードも付ける。
 - `docs/`: 追加ドキュメント置き場。
 
 ---
